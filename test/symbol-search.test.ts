@@ -43,6 +43,8 @@ type RenameAnswer = PrepareRenameResult | PrepareRenameDefaultBehavior | Range |
 
 class StubClient implements SymbolClient {
 	readonly opens: Array<[string, boolean | undefined]> = [];
+	readonly ensureCalls: string[] = [];
+	refreshCalls = 0;
 	readonly prepareCalls: string[] = [];
 	readonly definitionCalls: string[] = [];
 	readonly referenceCalls: string[] = [];
@@ -50,8 +52,16 @@ class StubClient implements SymbolClient {
 	readonly definitions = new Map<string, Location[]>();
 	referenceResults: Location[] = [];
 
-	async openFile(filePath: string, settle?: boolean): Promise<void> {
-		this.opens.push([filePath, settle]);
+	async openFile(filePath: string): Promise<void> {
+		this.opens.push([filePath, undefined]);
+	}
+
+	async ensureProjectLoaded(filePath: string): Promise<void> {
+		this.ensureCalls.push(filePath);
+	}
+
+	async refreshOpenFiles(): Promise<void> {
+		this.refreshCalls++;
 	}
 
 	async prepareRename(filePath: string, line: number, character: number): Promise<RenameAnswer> {
@@ -210,7 +220,9 @@ describe("resolveSymbols", () => {
 		expect(client.prepareCalls).toHaveLength(4);
 		expect(client.definitionCalls).toHaveLength(3);
 		expect(client.referenceCalls).toEqual([key(a), key(d)]);
-		expect(client.opens.every(([, settle]) => settle === false)).toBe(true);
+		expect(client.opens).toHaveLength(4); // one open per validated candidate
+		expect(client.ensureCalls).toEqual(["/a.ts"]);
+		expect(client.refreshCalls).toBe(1);
 	});
 
 	it("#given maxSymbols and maxCandidates #when resolving #then honours both limits", async () => {

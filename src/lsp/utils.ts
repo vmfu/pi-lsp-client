@@ -8,6 +8,14 @@ const RUST_SRC_REPAIR_MESSAGE = [
 	"  rustup component add rust-src",
 ];
 
+/** Partial result for a tool's onUpdate callback: a one-line progress note. */
+export function progress(text: string): {
+	content: Array<{ type: "text"; text: string }>;
+	details: { progress: string };
+} {
+	return { content: [{ type: "text", text }], details: { progress: text } };
+}
+
 export function shorten(value: string, max: number): string {
 	if (value.length <= max) return value;
 	return `${value.slice(0, max - 1)}…`;

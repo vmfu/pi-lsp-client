@@ -10,6 +10,8 @@ export const DEFAULT_MAX_DIRECTORY_FILES = 50;
 export const REQUEST_TIMEOUT_MS = 15_000;
 /** Call-hierarchy requests: tsserver's first one in a session loads every project (20-30s observed). */
 export const CALL_HIERARCHY_TIMEOUT_MS = 90_000;
+/** The request that makes tsserver load the configured project: 20-40 s observed on a small project. */
+export const PROJECT_LOAD_TIMEOUT_MS = 180_000;
 export const INIT_TIMEOUT_MS = 60_000;
 export const IDLE_TIMEOUT_MS = 5 * 60_000;
 export const REAPER_INTERVAL_MS = 60_000;

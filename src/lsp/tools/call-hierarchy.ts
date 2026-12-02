@@ -1,9 +1,11 @@
+import { sep } from "node:path";
+
 import { StringEnum } from "@earendil-works/pi-ai";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import { withLspClient } from "../client-wrapper.js";
-import { formatCallHierarchy } from "../formatters.js";
+import { formatCallHierarchy, uriToPath } from "../formatters.js";
 import {
 	collectForPlan,
 	planSymbolSearch,
@@ -12,7 +14,7 @@ import {
 	resolveSymbols,
 } from "../symbol-search.js";
 import type { CallHierarchyIncomingCall, CallHierarchyItem, CallHierarchyOutgoingCall } from "../types.js";
-import { handleMissingDependencyError } from "../utils.js";
+import { handleMissingDependencyError, progress } from "../utils.js";
 
 export type CallHierarchyDirection = "incoming" | "outgoing" | "both";
 
@@ -64,6 +66,8 @@ export interface LspCallersDetails {
 	item: CallHierarchyItem | null;
 	incoming: CallHierarchyIncomingCall[];
 	outgoing: CallHierarchyOutgoingCall[];
+	/** Calls into node_modules (type-library noise such as Array.prototype.map) that were left out. */
+	externalCalls: number;
 	error?: string;
 	errorKind?: CallersErrorKind;
 }
@@ -73,10 +77,16 @@ interface HierarchyResult {
 	item: CallHierarchyItem | null;
 	incoming: CallHierarchyIncomingCall[];
 	outgoing: CallHierarchyOutgoingCall[];
+	externalCalls: number;
 }
 
-function progress(text: string): { content: Array<{ type: "text"; text: string }>; details: { progress: string } } {
-	return { content: [{ type: "text", text }], details: { progress: text } };
+function isExternal(uri: string): boolean {
+	return uriToPath(uri).split(sep).join("/").includes("/node_modules/");
+}
+
+function splitExternal<T>(calls: T[], uriOf: (call: T) => string): { kept: T[]; external: number } {
+	const kept = calls.filter((call) => !isExternal(uriOf(call)));
+	return { kept, external: calls.length - kept.length };
 }
 
 function dedupeCalls<T>(calls: T[], key: (call: T) => string): T[] {
@@ -106,7 +116,15 @@ export const lsp_callers = defineTool({
 			...(params.filePath !== undefined ? { filePath: params.filePath } : {}),
 			...(params.language !== undefined ? { language: params.language } : {}),
 		};
-		const empty = { serverId: null, candidateCount: 0, symbol: null, item: null, incoming: [], outgoing: [] };
+		const empty = {
+			serverId: null,
+			candidateCount: 0,
+			symbol: null,
+			item: null,
+			incoming: [],
+			outgoing: [],
+			externalCalls: 0,
+		};
 
 		const plan = planSymbolSearch(root, params.filePath, params.language);
 		if (plan.status === "error") {
@@ -160,11 +178,13 @@ export const lsp_callers = defineTool({
 						...abort,
 					});
 					const symbol = symbols[0] ?? null;
-					if (!symbol) return { symbol: null, item: null, incoming: [], outgoing: [] };
+					if (!symbol) return { symbol: null, item: null, incoming: [], outgoing: [], externalCalls: 0 };
 
 					// The first call-hierarchy request in a server session is slow (tsserver loads every project).
 					onUpdate?.(
-						progress(`Preparing call hierarchy for ${params.name} (first call in a session may take ~30s)…`),
+						progress(
+							`Preparing call hierarchy for ${params.name} (the first LSP query in a session may take ~30 s while the project loads)…`,
+						),
 					);
 					let items: CallHierarchyItem[] = [];
 					for (const position of positionsToTry(symbol)) {
@@ -172,7 +192,7 @@ export const lsp_callers = defineTool({
 						if (items.length > 0) break;
 					}
 					const item = items[0] ?? null;
-					if (!item) return { symbol, item: null, incoming: [], outgoing: [] };
+					if (!item) return { symbol, item: null, incoming: [], outgoing: [], externalCalls: 0 };
 
 					const limited = items.slice(0, MAX_HIERARCHY_ITEMS);
 					onUpdate?.(progress(`Fetching ${direction} calls for ${item.name}…`));
@@ -184,17 +204,29 @@ export const lsp_callers = defineTool({
 							? Promise.resolve<CallHierarchyOutgoingCall[][]>([])
 							: Promise.all(limited.map((entry) => client.outgoingCalls(entry))),
 					]);
-					const incoming = dedupeCalls(
-						incomingLists.flat(),
-						(call) =>
-							`${call.from.uri}#${call.from.selectionRange.start.line}:${call.from.selectionRange.start.character}`,
+					const incomingSplit = splitExternal(
+						dedupeCalls(
+							incomingLists.flat(),
+							(call) =>
+								`${call.from.uri}#${call.from.selectionRange.start.line}:${call.from.selectionRange.start.character}`,
+						),
+						(call) => call.from.uri,
 					);
-					const outgoing = dedupeCalls(
-						outgoingLists.flat(),
-						(call) =>
-							`${call.to.uri}#${call.to.selectionRange.start.line}:${call.to.selectionRange.start.character}`,
+					const outgoingSplit = splitExternal(
+						dedupeCalls(
+							outgoingLists.flat(),
+							(call) =>
+								`${call.to.uri}#${call.to.selectionRange.start.line}:${call.to.selectionRange.start.character}`,
+						),
+						(call) => call.to.uri,
 					);
-					return { symbol, item, incoming, outgoing };
+					return {
+						symbol,
+						item,
+						incoming: incomingSplit.kept,
+						outgoing: outgoingSplit.kept,
+						externalCalls: incomingSplit.external + outgoingSplit.external,
+					};
 				},
 				"callHierarchy",
 				abort,
@@ -208,6 +240,7 @@ export const lsp_callers = defineTool({
 				result.incoming,
 				result.outgoing,
 				direction,
+				result.externalCalls,
 			);
 			return {
 				content: [{ type: "text", text }],
@@ -219,6 +252,7 @@ export const lsp_callers = defineTool({
 					item: result.item,
 					incoming: result.incoming,
 					outgoing: result.outgoing,
+					externalCalls: result.externalCalls,
 					...(result.item ? {} : { error: text, errorKind: "not_callable" as const }),
 				} satisfies LspCallersDetails,
 			};

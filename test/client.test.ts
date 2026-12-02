@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { LspClient } from "../src/lsp/client.js";
+import { canonicalUriKey } from "../src/lsp/transport.js";
 import type { Diagnostic } from "../src/lsp/types.js";
 
 import { makeServer } from "./helpers/fake-lsp-client.js";
@@ -25,7 +26,7 @@ class DiagnosticsHarness extends LspClient {
 		storedDiagnostics: Diagnostic[],
 	) {
 		super(root, makeServer("typescript"));
-		this.diagnosticsStore.set(pathToFileURL(join(root, "sample.ts")).href, storedDiagnostics);
+		this.diagnosticsStore.set(canonicalUriKey(pathToFileURL(join(root, "sample.ts")).href), storedDiagnostics);
 	}
 
 	override async openFile(_filePath: string): Promise<void> {}

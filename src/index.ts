@@ -48,6 +48,7 @@ import { type LspSymbolDetails, lsp_symbol } from "./lsp/tools/symbol.js";
 import { type LspSymbolsDetails, lsp_symbols } from "./lsp/tools/symbols.js";
 
 const STATUS_KEY = "pi-lsp";
+const POST_EDIT_STATUS_KEY = "pi-lsp-post-edit";
 
 /**
  * Tools grouped under this namespace in the codemode listing. The name-based tools
@@ -277,22 +278,27 @@ export async function handlePostEditDiagnosticsToolResult(
 	event: ToolResultEvent,
 	ctx: ExtensionContext,
 ): Promise<PostEditToolResultHandlerResult | undefined> {
-	const result = await appendPostEditDiagnostics(event, async (filePath) => {
-		const result = await lsp_diagnostics.execute(
-			`${event.toolCallId}:post-edit-diagnostics:${filePath}`,
-			{ filePath, severity: "error" },
-			undefined,
-			undefined,
-			// lsp_diagnostics never reads ctx; the tool_result hook only has an ExtensionContext.
-			ctx as ExtensionToolContext,
-		);
-		return result.content
-			.filter((block) => block.type === "text")
-			.map((block) => block.text)
-			.join("\n");
-	});
-	syncPostEditDiagnosticsWidget((key, content, options) => ctx.ui.setWidget(key, content, options), result);
-	return result?.content ? { content: result.content } : undefined;
+	ctx.ui.setStatus(POST_EDIT_STATUS_KEY, "Checking diagnostics…");
+	try {
+		const result = await appendPostEditDiagnostics(event, async (filePath) => {
+			const result = await lsp_diagnostics.execute(
+				`${event.toolCallId}:post-edit-diagnostics:${filePath}`,
+				{ filePath, severity: "error" },
+				undefined,
+				undefined,
+				// lsp_diagnostics never reads ctx; the tool_result hook only has an ExtensionContext.
+				ctx as ExtensionToolContext,
+			);
+			return result.content
+				.filter((block) => block.type === "text")
+				.map((block) => block.text)
+				.join("\n");
+		});
+		syncPostEditDiagnosticsWidget((key, content, options) => ctx.ui.setWidget(key, content, options), result);
+		return result?.content ? { content: result.content } : undefined;
+	} finally {
+		ctx.ui.setStatus(POST_EDIT_STATUS_KEY, undefined);
+	}
 }
 
 async function runInstall(id: string, ctx: ExtensionContext): Promise<void> {

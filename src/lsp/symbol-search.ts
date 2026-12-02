@@ -44,7 +44,11 @@ export interface ResolvedSymbol {
 
 /** Structural subset of LspClient used by the resolver, so it can be unit tested with a stub. */
 export interface SymbolClient {
-	openFile(filePath: string, settle?: boolean): Promise<void>;
+	openFile(filePath: string): Promise<void>;
+	/** Makes project-wide answers complete on tsserver (see LspClient.ensureProjectLoaded). */
+	ensureProjectLoaded(filePath: string): Promise<void>;
+	/** Re-syncs opened documents that changed on disk since their last sync. */
+	refreshOpenFiles(): Promise<void>;
 	prepareRename(
 		filePath: string,
 		line: number,
@@ -577,6 +581,10 @@ export async function resolveSymbols(
 	const maxCandidates = options.maxCandidates ?? 40;
 	const maxSymbols = options.maxSymbols ?? 5;
 	const limited = candidates.slice(0, maxCandidates);
+	const anchor = limited[0];
+	if (anchor) {
+		await client.ensureProjectLoaded(anchor.filePath);
+	}
 
 	const validated = await mapLimit(
 		limited,
@@ -584,7 +592,7 @@ export async function resolveSymbols(
 		async (candidate): Promise<ValidatedPosition | undefined> => {
 			if (options.signal?.aborted) return undefined;
 			try {
-				await client.openFile(candidate.filePath, false);
+				await client.openFile(candidate.filePath);
 				const renameable = await client.prepareRename(candidate.filePath, candidate.line, candidate.character);
 				if (!isRenameable(renameable)) return undefined;
 				const definitions = normalizeLocations(
@@ -621,6 +629,7 @@ export async function resolveSymbols(
 	const symbols = [...groups.values()].sort((a, b) => b.positions.length - a.positions.length).slice(0, maxSymbols);
 
 	if (options.includeReferences) {
+		await client.refreshOpenFiles();
 		await Promise.all(
 			symbols.map(async (symbol) => {
 				if (symbol.definitions.length === 0) return;

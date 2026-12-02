@@ -251,6 +251,7 @@ export function formatCallHierarchy(
 	incoming: CallHierarchyIncomingCall[],
 	outgoing: CallHierarchyOutgoingCall[],
 	direction: CallHierarchyView,
+	externalCalls = 0,
 ): string {
 	if (!symbol) {
 		return `No symbol named "${name}" could be resolved by the language server.`;
@@ -291,6 +292,9 @@ export function formatCallHierarchy(
 		for (const call of outgoing) {
 			lines.push(row(call.to.name, call.to.uri, call.to.selectionRange));
 		}
+	}
+	if (externalCalls > 0) {
+		lines.push(`(${externalCalls} call${externalCalls === 1 ? "" : "s"} into node_modules not shown)`);
 	}
 	return lines.join("\n");
 }

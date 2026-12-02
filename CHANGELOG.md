@@ -11,8 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `lsp_symbol`: resolve a symbol by name (definition + all references). ripgrep word-boundary candidates are validated with `textDocument/prepareRename` (comments and string literals are dropped), grouped by definition, and references are fetched once per distinct symbol. Optional `filePath` hint, `language` override, project-manifest server inference.
 - `lsp_callers`: call hierarchy (`incoming`/`outgoing`/`both`) by name, with progress updates. Call-hierarchy requests use a 90 s timeout because tsserver's first one in a session loads every project.
-- `LspClient.openFile(path, settle = false)` to skip the post-open wait for requests that do not need pushed diagnostics; `sendRequest(method, params, timeoutMs?)` per-request timeout override.
-- Integration tests (`npm run test:integration`) against the real typescript-language-server, and a raw JSON-RPC probe script.
+- `LspClient.openFile(path)` no longer waits after `didOpen`; `sendRequest(method, params, timeoutMs?)` per-request timeout override.
+- `ensureProjectLoaded(path)`: one `textDocument/typeDefinition` per client makes tsserver load the configured project, so references, symbols and diagnostics cover the whole project instead of open files with default options.
+- Pushed diagnostics are keyed by canonical path: typescript-language-server reports `file:///f%3A/...` for documents opened as `file:///F:/...` on Windows, which hid every diagnostic.
+- `lsp_callers` leaves out calls into `node_modules` and reports them in `details.externalCalls`.
+- Integration tests against typescript-language-server cover symbol resolution, call hierarchy and pushed diagnostics for a new file.
 - Tools are grouped under the `lsp` namespace; position-based tools register with `exposure: "codemode"`.
 
 ### Changed

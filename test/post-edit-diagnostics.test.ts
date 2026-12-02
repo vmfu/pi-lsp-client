@@ -63,6 +63,10 @@ function captureToolResultHandler(): PostEditToolResultHandler {
 function extensionContextWithWidgetCalls(calls: WidgetCall[]): ExtensionContext {
 	return {
 		ui: {
+			setStatus(key: string, text: string | undefined): void {
+				void key;
+				void text;
+			},
 			setWidget(key, content, options): void {
 				if (typeof content === "function") throw new Error("Expected string widget content");
 				calls.push({ key, content, placement: options?.placement });

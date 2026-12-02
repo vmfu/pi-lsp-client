@@ -12,7 +12,7 @@ import {
 	resolveSymbols,
 	splitQualifiedName,
 } from "../symbol-search.js";
-import { handleMissingDependencyError } from "../utils.js";
+import { handleMissingDependencyError, progress } from "../utils.js";
 
 const DEFAULT_MAX_CANDIDATES = 40;
 const DEFAULT_MAX_SYMBOLS = 5;
@@ -82,7 +82,7 @@ export const lsp_symbol = defineTool({
 		"Resolve a symbol by NAME (no line/column needed): where it is defined and every reference, " +
 		"validated by the language server. Prefer this over grep when you need all usages of a function, class or variable.",
 	parameters: Params,
-	async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+	async execute(_toolCallId, params, signal, onUpdate, ctx) {
 		const root = params.root ?? ctx.cwd;
 		const base = {
 			name: params.name,
@@ -158,6 +158,11 @@ export const lsp_symbol = defineTool({
 			}
 
 			const includeReferences = params.include !== "definition";
+			onUpdate?.(
+				progress(
+					`Resolving "${params.name}" (the first LSP query in a session may take ~30 s while the project loads)…`,
+				),
+			);
 			const symbols = await withLspClient<ResolvedSymbol[]>(
 				anchor,
 				(client) =>

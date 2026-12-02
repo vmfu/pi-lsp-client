@@ -1,4 +1,5 @@
-import { delimiter } from "node:path";
+import { delimiter, resolve as resolvePath } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
 	createMessageConnection,
 	type MessageConnection,
@@ -11,6 +12,21 @@ import { LspConnectionClosedError, LspProcessExitedError, LspRequestTimeoutError
 import { type SpawnedProcess, spawnProcess } from "./process.js";
 import { getAdditionalPathBases } from "./server-installation.js";
 import type { Diagnostic, ResolvedServer } from "./types.js";
+
+/**
+ * Canonical key for a document URI. typescript-language-server on Windows reports
+ * `file:///f%3A/PI/x.ts` for a document the client opened as `file:///F:/PI/x.ts`,
+ * so pushed diagnostics were stored under a key the lookup never used. File URIs are
+ * keyed by resolved path (case-insensitive on Windows); anything else by the raw URI.
+ */
+export function canonicalUriKey(uri: string, platform: string = process.platform): string {
+	try {
+		const path = resolvePath(fileURLToPath(uri));
+		return platform === "win32" ? path.toLowerCase() : path;
+	} catch {
+		return uri;
+	}
+}
 
 export class LspClientTransport {
 	protected proc: SpawnedProcess | null = null;
@@ -66,7 +82,7 @@ export class LspClientTransport {
 			"textDocument/publishDiagnostics",
 			(params: { uri?: string; diagnostics?: Diagnostic[] }) => {
 				if (params.uri) {
-					this.diagnosticsStore.set(params.uri, params.diagnostics ?? []);
+					this.diagnosticsStore.set(canonicalUriKey(params.uri), params.diagnostics ?? []);
 				}
 			},
 		);
@@ -237,6 +253,6 @@ export class LspClientTransport {
 	}
 
 	getStoredDiagnostics(uri: string): Diagnostic[] {
-		return this.diagnosticsStore.get(uri) ?? [];
+		return this.diagnosticsStore.get(canonicalUriKey(uri)) ?? [];
 	}
 }

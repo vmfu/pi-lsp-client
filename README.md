@@ -76,6 +76,8 @@ Resolve a symbol by **name** instead of line/column: where it is defined and eve
 
 How it works: ripgrep word-boundary candidates (Node walker fallback) → `textDocument/prepareRename` discards comments and string literals → candidates are grouped by the definition they resolve to → `textDocument/references` once per distinct symbol. The text output lists the definition, the number of references per file and up to 50 `path:line:col` locations; the full structure is in `details.symbols[]` for codemode scripts.
 
+Before resolving, the client makes tsserver load the configured project (`ensureProjectLoaded`, see [Local fork notes](#local-fork-notes)). Without it, references and symbols only cover open files and diagnostics use default compiler options. The first such request in a server session takes 20-40 s on a small project (the same load VS Code waits for); every later request is fast.
+
 ```
 Symbol "handleRequest": 1 distinct symbol (4 validated positions of 4 candidates)
 #1 definition src/server.ts:5:16
@@ -105,7 +107,7 @@ handleRequest (src/server.ts:5:16)
   readBody            src/server.ts:5:29
 ```
 
-The first call-hierarchy request in a server session is slow: tsserver loads every project (20-30 s observed on Windows), later requests answer in milliseconds. These requests use a 90 s timeout instead of the 15 s default, and the tool reports progress through `onUpdate`.
+The first call-hierarchy request in a server session is slow: tsserver loads every project (20-30 s observed on Windows), later requests answer in milliseconds. These requests use a 90 s timeout instead of the 15 s default, and the tool reports progress through `onUpdate`. Calls into `node_modules` (type-library noise such as `Array.prototype.map`) are left out and counted in `details.externalCalls`.
 
 ### `lsp_diagnostics`
 
@@ -271,7 +273,7 @@ pi -e ./src/index.ts   # smoke-test inside a real pi session
 
 Bun is the dev and CI toolchain; the extension runtime stays Node-only. `package-lock.json` is kept in sync so `npm ci && npm test` also works (CI runs it as an npm-consumer job). Requires Node >= 22.19.0 (pi's dependencies use `zlib` APIs missing from 22.12).
 
-`npm run test:integration` runs the integration tests in `test/integration/` against the real `typescript-language-server` on a fixture project (skipped when the server is not installed). `scripts/probe-lsp.mjs` speaks raw JSON-RPC to the server for debugging.
+`npm run test:integration` runs the integration tests in `test/integration/` against the real `typescript-language-server` on a fixture project (skipped when the server is not installed). `scripts/probe-ts-server.mjs` speaks raw JSON-RPC to a server for debugging (`scripts/probe-project-load.mjs` and `scripts/probe-diagnostics-load.mjs` reproduce the project-load and URI-key findings above).
 
 The test suite uses vitest. Test descriptions follow `#given .. #when .. #then` style; bodies use plain `// given / // when / // then` comments. No `any`, no enums.
 
@@ -281,8 +283,10 @@ This copy lives in `<agent-dir>/extensions/pi-lsp-client` (branch `local`) and t
 
 - **`lsp_symbol` and `lsp_callers`** — name-based symbol resolution and call hierarchy (see above). Implementation in `src/lsp/symbol-search.ts`, `src/lsp/tools/symbol.ts`, `src/lsp/tools/call-hierarchy.ts`.
 - **Tool exposure.** Position-based tools are registered with `exposure: "codemode"` and the namespace `lsp`, so they do not spend prompt budget; scripts find them with `searchTools("lsp")`. The name-based tools stay declared.
-- **`openFile(path, settle = false)`** skips the 1 s post-open wait for requests that do not depend on pushed diagnostics (definition, prepareRename, call hierarchy).
-- **`sendRequest(method, params, timeoutMs?)`** accepts a per-request timeout override; call-hierarchy requests use `CALL_HIERARCHY_TIMEOUT_MS`.
+- **`openFile(path)`** no longer waits after `didOpen`; only diagnostics wait (500 ms) for pushed results, and only when the server does not support pull.
+- **`ensureProjectLoaded(path)`** sends one `textDocument/typeDefinition` per client. tsserver answers references, symbols and diagnostics from an *inferred* project (open files only, default compiler options) until the configured project has loaded, and only a few requests wait for that load. Called before symbol resolution and before diagnostics.
+- **Canonical diagnostic keys.** typescript-language-server on Windows reports `file:///f%3A/PI/x.ts` for a document opened as `file:///F:/PI/x.ts`; pushed diagnostics are now keyed by resolved path, so they are found.
+- **`sendRequest(method, params, timeoutMs?)`** accepts a per-request timeout override; call-hierarchy requests use `CALL_HIERARCHY_TIMEOUT_MS`, the project load uses `PROJECT_LOAD_TIMEOUT_MS`.
 - **`Type` is imported from `typebox`** (pi ≥ 1.7 maps the host copy), peer dependency declared accordingly.
 - **Windows-friendly tests.** Line endings are forced to LF (`.gitattributes`), formatter tests build platform-agnostic file URIs, and the suite must run on Node ≥ 22.19 (use pi's bundled node if the system Node is older).
 
