@@ -1,4 +1,41 @@
-# pi-lsp-client
+# pi-lsp-client (vmfu fork)
+
+Language Server Protocol tools for the [pi coding agent](https://pi.dev): a shared server pool with refCount lifecycle, a `/lsp` inspector, and **name-based** symbol tools built for how an LLM reads code.
+
+Forked from [code-yeongyu/pi-lsp-client](https://github.com/code-yeongyu/pi-lsp-client) (MIT). `main` is upstream `main` plus the changes below; `git fetch upstream && git merge upstream/main` brings in new upstream commits.
+
+## What this fork adds
+
+| Tool | Why |
+|---|---|
+| `lsp_symbol` | Resolve a symbol **by name**: definition and every reference. Grep candidates are validated with `prepareRename` (comments and strings are dropped), grouped by definition, references are fetched once per symbol. |
+| `lsp_callers` | Call hierarchy by name: who calls it, what it calls. `node_modules` noise is left out. |
+
+And the fixes that make the upstream tools correct on tsserver:
+
+- **Project load.** tsserver answers references, symbols and diagnostics from an inferred project (open files only, default compiler options) until the configured project has loaded. The client now forces that load once per session, so results cover the whole project.
+- **Diagnostics on Windows.** Pushed diagnostics were keyed by the server's `file:///f%3A/...` spelling while the client looked up `file:///F:/...`; they are keyed by canonical path now. Post-edit diagnostics work.
+- **Faster.** No 1 s wait after `didOpen`; a directory scan takes seconds instead of 1.5 s per file. The first request in a session still waits ~30 s while tsserver loads the project, shown as progress.
+- Position-based tools are `codemode`-exposed (callable from scripts, not declared to the model); the name-based tools are declared.
+
+## Install (pi)
+
+```bash
+git clone https://github.com/vmfu/pi-lsp-client ~/.pi/agent/extensions/pi-lsp-client
+cd ~/.pi/agent/extensions/pi-lsp-client && npm install --omit=dev
+```
+
+Restart pi or run `/reload`. Needs Node >= 22.19 at runtime (pi's bundled node qualifies) and an installed server, for example `npm i -g typescript-language-server typescript`.
+
+## Development
+
+`npm install`, then run the checks with Node >= 22.19: `npx tsgo --noEmit`, `npx biome check .`, `npm test`, `npm run test:integration` (real typescript-language-server on a fixture project). `scripts/smoke-load.mjs` loads the extension through pi's resource loader without a model call; `scripts/probe-*.mjs` speak raw JSON-RPC to a server for debugging.
+
+The full tool reference and lifecycle notes follow in the upstream README.
+
+---
+
+## Upstream README
 
 Language Server Protocol integration for the [pi coding agent](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent). Faithful port of the LSP tool stack from [oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent), with shared server pool, refCount lifecycle, idle reaping, typed crash retry, and a `/lsp` inspector.
 
