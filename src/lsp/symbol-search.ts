@@ -1,5 +1,5 @@
 import { type ChildProcessByStdio, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { extname, join, relative, resolve } from "node:path";
 import type { Readable } from "node:stream";
@@ -110,24 +110,33 @@ export async function collectForPlan(
 ): Promise<{ candidates: IdentifierCandidate[]; truncated: boolean; hintMissed: boolean; hinted: boolean }> {
 	const { identifier, qualifier } = splitQualifiedName(name);
 	const abort = signal === undefined ? {} : { signal };
-	const hinted = plan.filePathHint !== null;
 	const hint = plan.filePathHint;
+	const options: CollectOptions = { root, identifier, qualifier, extensions: plan.extensions, ...abort };
 
-	const collected = await collectCandidates({
-		root,
-		identifier,
-		qualifier,
-		extensions: plan.extensions,
-		...(hint !== null ? { filePathHint: hint } : {}),
-		...abort,
-	});
-
-	if (collected.candidates.length > 0 || hint === null) {
-		return { candidates: collected.candidates, truncated: collected.truncated, hintMissed: false, hinted };
+	if (hint === null) {
+		const collected = await collectFrom(options, root);
+		return {
+			candidates: buildCandidates(collected.hits, options),
+			truncated: collected.truncated,
+			hintMissed: false,
+			hinted: false,
+		};
 	}
 
-	const widened = await collectCandidates({ root, identifier, qualifier, extensions: plan.extensions, ...abort });
-	return { candidates: widened.candidates, truncated: widened.truncated, hintMissed: true, hinted };
+	// The hint file may live outside `root`: search it directly, widen only if it has no occurrence.
+	const scoped = await collectFrom(options, hint);
+	const scopedCandidates = buildCandidates(scoped.hits, options);
+	if (scopedCandidates.length > 0) {
+		return { candidates: scopedCandidates, truncated: scoped.truncated, hintMissed: false, hinted: true };
+	}
+
+	const widened = await collectFrom(options, root);
+	return {
+		candidates: buildCandidates(widened.hits, options),
+		truncated: widened.truncated,
+		hintMissed: true,
+		hinted: true,
+	};
 }
 
 const SKIP_DIRS = new Set([
@@ -409,10 +418,27 @@ async function collectWithRipgrep(options: CollectOptions): Promise<LineHitColle
 	});
 }
 
+async function scanFile(filePath: string, options: CollectOptions, out: LineHit[]): Promise<void> {
+	const text = await readFile(filePath, "utf-8");
+	const lines = text.split("\n");
+	for (let index = 0; index < lines.length; index++) {
+		const lineText = lines[index];
+		if (lineText !== undefined && lineText.includes(options.identifier)) {
+			out.push({ filePath, line: index + 1, lineText: lineText.replace(/\r$/, "") });
+		}
+	}
+}
+
+/** Pure-Node fallback. `root` may be a directory (walked) or a single file. */
 async function collectByWalking(options: CollectOptions): Promise<LineHitCollector> {
 	const collector: LineHitCollector = { hits: [], truncated: false };
 	const wanted = new Set(options.extensions);
 	let files = 0;
+
+	if (isFile(options.root)) {
+		await scanFile(options.root, options, collector.hits);
+		return collector;
+	}
 
 	const walk = async (dir: string): Promise<void> => {
 		if (collector.hits.length >= MAX_FALLBACK_HITS || files >= MAX_FALLBACK_FILES || options.signal?.aborted) {
@@ -429,20 +455,26 @@ async function collectByWalking(options: CollectOptions): Promise<LineHitCollect
 			}
 			if (!entry.isFile() || !wanted.has(extname(entry.name))) continue;
 			files++;
-			const filePath = join(dir, entry.name);
-			const text = await readFile(filePath, "utf-8");
-			const lines = text.split("\n");
-			for (let index = 0; index < lines.length; index++) {
-				const lineText = lines[index];
-				if (lineText !== undefined && lineText.includes(options.identifier)) {
-					collector.hits.push({ filePath, line: index + 1, lineText: lineText.replace(/\r$/, "") });
-				}
-			}
+			await scanFile(join(dir, entry.name), options, collector.hits);
 		}
 	};
 
 	await walk(options.root);
 	return collector;
+}
+
+function isFile(path: string): boolean {
+	try {
+		return statSync(path).isFile();
+	} catch {
+		return false;
+	}
+}
+
+/** Searches one target (directory or file) with ripgrep, falling back to the Node walker. */
+async function collectFrom(options: CollectOptions, target: string): Promise<LineHitCollector> {
+	const scoped = { ...options, root: target };
+	return (await collectWithRipgrep(scoped)) ?? (await collectByWalking(scoped));
 }
 
 /** Turns raw line hits into scored, deduplicated, best-first identifier positions. */
@@ -475,7 +507,8 @@ export async function collectCandidates(
 	options: CollectOptions,
 ): Promise<{ candidates: IdentifierCandidate[]; truncated: boolean }> {
 	if (!isValidIdentifier(options.identifier)) return { candidates: [], truncated: false };
-	const collected = (await collectWithRipgrep(options)) ?? (await collectByWalking(options));
+	const target = options.filePathHint !== undefined ? resolve(options.filePathHint) : options.root;
+	const collected = await collectFrom(options, target);
 	return { candidates: buildCandidates(collected.hits, options), truncated: collected.truncated };
 }
 

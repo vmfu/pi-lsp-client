@@ -70,6 +70,7 @@ Resolve a symbol by **name** instead of line/column: where it is defined and eve
 | `name` | `string` (required) | e.g. `handleRequest`; dotted names like `client.query` prefer occurrences written that way |
 | `filePath` | `string` (optional) | Restricts resolution to identifiers in that file. Strongly recommended for common names (`result`, `err`, `handler`) |
 | `language` | `string` (optional) | Server id when `filePath` is omitted (`typescript`, `pyright`…). Default: inferred from the project manifest (`package.json` → typescript, `Cargo.toml` → rust…) |
+| `root` | `string` (optional) | Project directory to search under. Default: the current working directory; pass it to inspect another project |
 | `include` | `both` \| `definition` \| `references` | Default `both` |
 | `maxCandidates` / `maxSymbols` | `number` | grep candidates validated with LSP (40) / distinct same-named symbols reported (5) |
 
@@ -92,7 +93,7 @@ Call hierarchy by **name**: who calls a function/method (incoming) and what it c
 | Parameter | Type | Description |
 | --- | --- | --- |
 | `name` | `string` (required) | Function or method name |
-| `filePath`, `language` | optional | Same meaning as for `lsp_symbol` |
+| `filePath`, `language`, `root` | optional | Same meaning as for `lsp_symbol` |
 | `direction` | `incoming` \| `outgoing` \| `both` | Default `incoming` |
 
 ```

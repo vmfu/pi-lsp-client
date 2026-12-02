@@ -31,6 +31,12 @@ const Params = Type.Object({
 				"Server id when filePath is omitted, e.g. 'typescript'. Default: inferred from the project manifest.",
 		}),
 	),
+	root: Type.Optional(
+		Type.String({
+			description:
+				"Project directory to search under. Default: the current working directory. Pass it to inspect another project.",
+		}),
+	),
 	direction: Type.Optional(
 		StringEnum(["incoming", "outgoing", "both"] as const, {
 			description: "incoming = who calls it (default), outgoing = what it calls, both = both",
@@ -91,7 +97,7 @@ export const lsp_callers = defineTool({
 		"Use before changing a signature or to understand how code flows through a complex project.",
 	parameters: Params,
 	async execute(_toolCallId, params, signal, onUpdate, ctx) {
-		const root = ctx.cwd;
+		const root = params.root ?? ctx.cwd;
 		const direction = (params.direction ?? "incoming") as CallHierarchyDirection;
 		const base = {
 			name: params.name,

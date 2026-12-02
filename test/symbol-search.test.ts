@@ -1,10 +1,11 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import {
 	buildCandidates,
+	collectForPlan,
 	findIdentifierOffsets,
 	type IdentifierCandidate,
 	inferServerForRoot,
@@ -313,5 +314,57 @@ describe("planSymbolSearch", () => {
 
 		// then
 		expect(plan).toMatchObject({ status: "error", errorKind: "file_not_found" });
+	});
+});
+
+describe("collectForPlan", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-lsp-collect-"));
+	afterAll(() => {
+		rmSync(dir, { recursive: true, force: true });
+	});
+
+	it("#given a hint file outside the project root #when collecting #then searches the file directly", async () => {
+		// given
+		const root = join(dir, "project");
+		const hint = join(dir, "elsewhere", "hint.ts");
+		mkdirSync(join(dir, "elsewhere"), { recursive: true });
+		writeFileSync(hint, "export function outside() {}\noutside();\n");
+		const plan = {
+			status: "ok" as const,
+			anchor: hint,
+			extensions: [".ts"],
+			filePathHint: hint,
+			serverId: "typescript",
+		};
+
+		// when
+		const collected = await collectForPlan(root, plan, "outside", undefined);
+
+		// then
+		expect(collected.hintMissed).toBe(false);
+		expect(collected.candidates.map((c) => `${c.line}:${c.character}`)).toEqual(["1:16", "2:0"]);
+	});
+
+	it("#given a hint file without the identifier #when collecting #then widens to the root and reports hintMissed", async () => {
+		// given
+		const root = join(dir, "project2");
+		mkdirSync(root, { recursive: true });
+		writeFileSync(join(root, "a.ts"), "const wide = 1;\n");
+		const hint = join(dir, "elsewhere", "empty.ts");
+		writeFileSync(hint, "export const other = 1;\n");
+		const plan = {
+			status: "ok" as const,
+			anchor: hint,
+			extensions: [".ts"],
+			filePathHint: hint,
+			serverId: "typescript",
+		};
+
+		// when
+		const collected = await collectForPlan(root, plan, "wide", undefined);
+
+		// then
+		expect(collected.hintMissed).toBe(true);
+		expect(collected.candidates.map((c) => c.filePath)).toEqual([join(root, "a.ts")]);
 	});
 });

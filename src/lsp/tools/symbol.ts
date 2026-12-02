@@ -34,6 +34,12 @@ const Params = Type.Object({
 				"Server id when filePath is omitted, e.g. 'typescript', 'pyright'. Default: inferred from the project manifest.",
 		}),
 	),
+	root: Type.Optional(
+		Type.String({
+			description:
+				"Project directory to search under. Default: the current working directory. Pass it to inspect another project.",
+		}),
+	),
 	include: Type.Optional(
 		StringEnum(["both", "definition", "references"] as const, { description: "What to return (default 'both')" }),
 	),
@@ -57,6 +63,7 @@ export interface LspSymbolDetails {
 	name: string;
 	filePath?: string;
 	language?: string;
+	/** Project root that was searched (params.root or ctx.cwd). */
 	root: string;
 	serverId: string | null;
 	candidateCount: number;
@@ -76,7 +83,7 @@ export const lsp_symbol = defineTool({
 		"validated by the language server. Prefer this over grep when you need all usages of a function, class or variable.",
 	parameters: Params,
 	async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-		const root = ctx.cwd;
+		const root = params.root ?? ctx.cwd;
 		const base = {
 			name: params.name,
 			root,
