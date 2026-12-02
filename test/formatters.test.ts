@@ -1,4 +1,11 @@
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
 import { describe, expect, it } from "vitest";
+
+// Platform-agnostic file URIs: fileURLToPath rejects POSIX-style URIs on Windows.
+const abs = (rel: string): string => join(process.cwd(), rel);
+const toUri = (rel: string): string => pathToFileURL(abs(rel)).href;
 
 import {
 	filterDiagnosticsBySeverity,
@@ -17,7 +24,7 @@ describe("formatLocation", () => {
 	it("#given a Location #when formatting #then returns file:line:column with 1-based line", () => {
 		// given
 		const loc = {
-			uri: "file:///tmp/foo.ts",
+			uri: toUri("foo.ts"),
 			range: {
 				start: { line: 41, character: 5 },
 				end: { line: 41, character: 12 },
@@ -28,13 +35,13 @@ describe("formatLocation", () => {
 		const formatted = formatLocation(loc);
 
 		// then
-		expect(formatted).toBe("/tmp/foo.ts:42:5");
+		expect(formatted).toBe(`${abs("foo.ts")}:42:5`);
 	});
 
 	it("#given a LocationLink #when formatting #then uses targetRange and targetUri", () => {
 		// given
 		const loc = {
-			targetUri: "file:///tmp/bar.ts",
+			targetUri: toUri("bar.ts"),
 			targetRange: {
 				start: { line: 0, character: 0 },
 				end: { line: 0, character: 3 },
@@ -49,7 +56,7 @@ describe("formatLocation", () => {
 		const formatted = formatLocation(loc);
 
 		// then
-		expect(formatted).toBe("/tmp/bar.ts:1:0");
+		expect(formatted).toBe(`${abs("bar.ts")}:1:0`);
 	});
 });
 
@@ -215,7 +222,7 @@ describe("formatApplyResult", () => {
 describe("uriToPath", () => {
 	it("#given a file URI #when converting #then returns absolute filesystem path", () => {
 		// given / when / then
-		expect(uriToPath("file:///tmp/foo.ts")).toBe("/tmp/foo.ts");
+		expect(uriToPath(toUri("foo.ts"))).toBe(abs("foo.ts"));
 	});
 });
 
@@ -253,7 +260,7 @@ describe("formatSymbolInfo", () => {
 			name: "method",
 			kind: 6,
 			location: {
-				uri: "file:///x.ts",
+				uri: toUri("x.ts"),
 				range: { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } },
 			},
 			containerName: "Foo",
@@ -263,6 +270,6 @@ describe("formatSymbolInfo", () => {
 		const formatted = formatSymbolInfo(symbol);
 
 		// then
-		expect(formatted).toBe("method (Method) (in Foo) - /x.ts:1:0");
+		expect(formatted).toBe(`method (Method) (in Foo) - ${abs("x.ts")}:1:0`);
 	});
 });

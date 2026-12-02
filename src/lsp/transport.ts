@@ -115,8 +115,12 @@ export class LspClientTransport {
 
 	protected sendRequest<T>(method: string): Promise<T>;
 	protected sendRequest<T>(method: string, params: unknown): Promise<T>;
-	protected async sendRequest<T>(method: string, ...args: [] | [unknown]): Promise<T> {
+	protected sendRequest<T>(method: string, params: unknown, timeoutMs: number | undefined): Promise<T>;
+	protected async sendRequest<T>(method: string, ...args: [] | [unknown] | [unknown, number | undefined]): Promise<T> {
 		if (!this.connection) throw new Error("LSP client not started");
+		const explicitTimeout = args.length > 1 ? args[1] : undefined;
+		const timeoutMs =
+			typeof explicitTimeout === "number" ? explicitTimeout : (this.server.requestTimeoutMs ?? REQUEST_TIMEOUT_MS);
 
 		if (this.processExited || (this.proc && this.proc.exitCode !== null)) {
 			const stderrTail = this.stderrBuffer.slice(-10).join("\n");
@@ -133,11 +137,16 @@ export class LspClientTransport {
 			timeoutHandle = setTimeout(() => {
 				const stderrTail = this.stderrBuffer.slice(-5).join("\n");
 				reject(new LspRequestTimeoutError(method, stderrTail || undefined));
-			}, this.server.requestTimeoutMs ?? REQUEST_TIMEOUT_MS);
+			}, timeoutMs);
 		});
 
 		try {
-			const requestPromise = (this.connection.sendRequest as <R>(...a: unknown[]) => Promise<R>)<T>(method, ...args);
+			// Only the params (never the timeout override) go to the connection: requests are by name, not position.
+			const requestArgs: unknown[] = args.length > 0 ? [args[0]] : [];
+			const requestPromise = (this.connection.sendRequest as <R>(...a: unknown[]) => Promise<R>)<T>(
+				method,
+				...requestArgs,
+			);
 			const result = await Promise.race([requestPromise, timeoutPromise]);
 			if (timeoutHandle !== null) clearTimeout(timeoutHandle);
 			return result;

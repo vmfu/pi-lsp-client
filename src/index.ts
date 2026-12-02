@@ -1,5 +1,10 @@
 import { spawn } from "node:child_process";
-import type { ExtensionAPI, ExtensionContext, ToolResultEvent } from "@earendil-works/pi-coding-agent";
+import type {
+	ExtensionAPI,
+	ExtensionContext,
+	ExtensionToolContext,
+	ToolResultEvent,
+} from "@earendil-works/pi-coding-agent";
 
 import { getMergedServers } from "./lsp/config-loader.js";
 import { LspInspectorComponent } from "./lsp/inspector.js";
@@ -10,6 +15,8 @@ import {
 	syncPostEditDiagnosticsWidget,
 } from "./lsp/post-edit-diagnostics.js";
 import {
+	renderCallersCall,
+	renderCallersResult,
 	renderDiagnosticsCall,
 	renderDiagnosticsResult,
 	renderFindReferencesCall,
@@ -20,11 +27,14 @@ import {
 	renderPrepareRenameResult,
 	renderRenameCall,
 	renderRenameResult,
+	renderSymbolCall,
+	renderSymbolResult,
 	renderSymbolsCall,
 	renderSymbolsResult,
 } from "./lsp/renderers.js";
 import { AUTO_INSTALLABLE_SERVERS, BUILTIN_SERVERS, LSP_INSTALL_HINTS } from "./lsp/server-definitions.js";
 import { getAllServers } from "./lsp/server-resolution.js";
+import { type LspCallersDetails, lsp_callers } from "./lsp/tools/call-hierarchy.js";
 import { type LspDiagnosticsDetails, lsp_diagnostics } from "./lsp/tools/diagnostics.js";
 import { type LspFindReferencesDetails, lsp_find_references } from "./lsp/tools/find-references.js";
 import { type LspGotoDefinitionDetails, lsp_goto_definition } from "./lsp/tools/goto-definition.js";
@@ -34,9 +44,29 @@ import {
 	lsp_prepare_rename,
 	lsp_rename,
 } from "./lsp/tools/rename.js";
+import { type LspSymbolDetails, lsp_symbol } from "./lsp/tools/symbol.js";
 import { type LspSymbolsDetails, lsp_symbols } from "./lsp/tools/symbols.js";
 
 const STATUS_KEY = "pi-lsp";
+
+/**
+ * Tools grouped under this namespace in the codemode listing. The name-based tools
+ * (lsp_symbol, lsp_callers) stay declared to the model because they are cheaper to
+ * reach for than grep; the position-based tools are exposed to codemode only so they
+ * do not spend prompt budget. Scripts find them with searchTools("lsp").
+ */
+const LSP_NAMESPACE = {
+	name: "lsp",
+	description:
+		"Language Server Protocol tools backed by a shared server pool. Position-based tools take 1-based line and 0-based character.",
+	instructions:
+		"Prefer lsp_symbol/lsp_callers (by name). Use the position-based tools with coordinates returned in their details. " +
+		"lsp_rename mutates files; call lsp_prepare_rename first. lsp_diagnostics accepts a file or directory path.",
+} as {
+	name: string;
+	description: string;
+	instructions: string;
+};
 
 interface ResultLike<T> {
 	content: ReadonlyArray<{ type: string; text?: string }>;
@@ -65,6 +95,8 @@ export interface PostEditToolResultRegistrar {
  * explicit getSnapshot() API.
  *
  * Tools registered:
+ *   - lsp_symbol           — resolve a symbol by name: definition + all references
+ *   - lsp_callers          — call hierarchy (incoming/outgoing) by name
  *   - lsp_diagnostics      — errors/warnings/info from language servers
  *   - lsp_goto_definition  — jump to symbol definition
  *   - lsp_find_references  — all usages of a symbol across the workspace
@@ -84,7 +116,25 @@ export default function (pi: ExtensionAPI): void {
 	const manager = getLspManager();
 
 	pi.registerTool({
+		...lsp_symbol,
+		namespace: LSP_NAMESPACE,
+		renderCall: (args, theme) => renderSymbolCall(args as never, theme),
+		renderResult: (result, options, theme) =>
+			renderSymbolResult(result as ResultLike<LspSymbolDetails>, options, theme),
+	});
+
+	pi.registerTool({
+		...lsp_callers,
+		namespace: LSP_NAMESPACE,
+		renderCall: (args, theme) => renderCallersCall(args as never, theme),
+		renderResult: (result, options, theme) =>
+			renderCallersResult(result as ResultLike<LspCallersDetails>, options, theme),
+	});
+
+	pi.registerTool({
 		...lsp_diagnostics,
+		exposure: "codemode",
+		namespace: LSP_NAMESPACE,
 		renderCall: (args, theme) => renderDiagnosticsCall(args as never, theme),
 		renderResult: (result, options, theme) =>
 			renderDiagnosticsResult(result as ResultLike<LspDiagnosticsDetails>, options, theme),
@@ -92,6 +142,8 @@ export default function (pi: ExtensionAPI): void {
 
 	pi.registerTool({
 		...lsp_goto_definition,
+		exposure: "codemode",
+		namespace: LSP_NAMESPACE,
 		renderCall: (args, theme) => renderGotoDefinitionCall(args as never, theme),
 		renderResult: (result, options, theme) =>
 			renderGotoDefinitionResult(result as ResultLike<LspGotoDefinitionDetails>, options, theme),
@@ -99,6 +151,8 @@ export default function (pi: ExtensionAPI): void {
 
 	pi.registerTool({
 		...lsp_find_references,
+		exposure: "codemode",
+		namespace: LSP_NAMESPACE,
 		renderCall: (args, theme) => renderFindReferencesCall(args as never, theme),
 		renderResult: (result, options, theme) =>
 			renderFindReferencesResult(result as ResultLike<LspFindReferencesDetails>, options, theme),
@@ -106,6 +160,8 @@ export default function (pi: ExtensionAPI): void {
 
 	pi.registerTool({
 		...lsp_symbols,
+		exposure: "codemode",
+		namespace: LSP_NAMESPACE,
 		renderCall: (args, theme) => renderSymbolsCall(args as never, theme),
 		renderResult: (result, options, theme) =>
 			renderSymbolsResult(result as ResultLike<LspSymbolsDetails>, options, theme),
@@ -113,6 +169,8 @@ export default function (pi: ExtensionAPI): void {
 
 	pi.registerTool({
 		...lsp_prepare_rename,
+		exposure: "codemode",
+		namespace: LSP_NAMESPACE,
 		renderCall: (args, theme) => renderPrepareRenameCall(args as never, theme),
 		renderResult: (result, options, theme) =>
 			renderPrepareRenameResult(result as ResultLike<LspPrepareRenameDetails>, options, theme),
@@ -120,6 +178,8 @@ export default function (pi: ExtensionAPI): void {
 
 	pi.registerTool({
 		...lsp_rename,
+		exposure: "codemode",
+		namespace: LSP_NAMESPACE,
 		renderCall: (args, theme) => renderRenameCall(args as never, theme),
 		renderResult: (result, options, theme) =>
 			renderRenameResult(result as ResultLike<LspRenameDetails>, options, theme),
@@ -223,7 +283,8 @@ export async function handlePostEditDiagnosticsToolResult(
 			{ filePath, severity: "error" },
 			undefined,
 			undefined,
-			ctx,
+			// lsp_diagnostics never reads ctx; the tool_result hook only has an ExtensionContext.
+			ctx as ExtensionToolContext,
 		);
 		return result.content
 			.filter((block) => block.type === "text")

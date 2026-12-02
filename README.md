@@ -55,9 +55,56 @@ cd ~/.pi/agent/extensions/pi-lsp-client && npm install
 pi -e /path/to/pi-lsp-client/src/index.ts
 ```
 
-After installation, restart pi (or run `/reload` inside an interactive session). All six tools register automatically and become callable by the LLM.
+After installation, restart pi (or run `/reload` inside an interactive session). All eight tools register automatically and become callable by the LLM.
 
 ## Tools
+
+The two **name-based** tools are declared to the model; the six position-based tools are registered with `exposure: "codemode"` (callable from codemode scripts, listed under the `lsp` namespace, not declared). See [Local fork notes](#local-fork-notes).
+
+### `lsp_symbol`
+
+Resolve a symbol by **name** instead of line/column: where it is defined and every reference, validated by the language server. This is the tool to reach for instead of grep when you need all usages of a function, class, variable or property.
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `name` | `string` (required) | e.g. `handleRequest`; dotted names like `client.query` prefer occurrences written that way |
+| `filePath` | `string` (optional) | Restricts resolution to identifiers in that file. Strongly recommended for common names (`result`, `err`, `handler`) |
+| `language` | `string` (optional) | Server id when `filePath` is omitted (`typescript`, `pyright`…). Default: inferred from the project manifest (`package.json` → typescript, `Cargo.toml` → rust…) |
+| `include` | `both` \| `definition` \| `references` | Default `both` |
+| `maxCandidates` / `maxSymbols` | `number` | grep candidates validated with LSP (40) / distinct same-named symbols reported (5) |
+
+How it works: ripgrep word-boundary candidates (Node walker fallback) → `textDocument/prepareRename` discards comments and string literals → candidates are grouped by the definition they resolve to → `textDocument/references` once per distinct symbol. The text output lists the definition, the number of references per file and up to 50 `path:line:col` locations; the full structure is in `details.symbols[]` for codemode scripts.
+
+```
+Symbol "handleRequest": 1 distinct symbol (4 validated positions of 4 candidates)
+#1 definition src/server.ts:5:16
+   references: 4 in 2 files — src/server.ts ×2, src/caller.ts ×2
+   - src/server.ts:5:16
+   - src/server.ts:16:52
+   - src/caller.ts:2:24
+   - src/caller.ts:4:9
+```
+
+### `lsp_callers`
+
+Call hierarchy by **name**: who calls a function/method (incoming) and what it calls (outgoing). Use it before changing a signature, or to understand how code flows through a project.
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `name` | `string` (required) | Function or method name |
+| `filePath`, `language` | optional | Same meaning as for `lsp_symbol` |
+| `direction` | `incoming` \| `outgoing` \| `both` | Default `incoming` |
+
+```
+handleRequest (src/server.ts:5:16)
+← 2 callers
+  runServer           src/caller.ts:4:9
+  handler             src/server.ts:16:24
+→ 1 callee
+  readBody            src/server.ts:5:29
+```
+
+The first call-hierarchy request in a server session is slow: tsserver loads every project (20-30 s observed on Windows), later requests answer in milliseconds. These requests use a 90 s timeout instead of the 15 s default, and the tool reports progress through `onUpdate`.
 
 ### `lsp_diagnostics`
 
@@ -221,9 +268,22 @@ bun run check          # tsgo + biome
 pi -e ./src/index.ts   # smoke-test inside a real pi session
 ```
 
-Bun is the dev and CI toolchain; the extension runtime stays Node-only. `package-lock.json` is kept in sync so `npm ci && npm test` also works (CI runs it as an npm-consumer job). Requires Node >= 22.19.0.
+Bun is the dev and CI toolchain; the extension runtime stays Node-only. `package-lock.json` is kept in sync so `npm ci && npm test` also works (CI runs it as an npm-consumer job). Requires Node >= 22.19.0 (pi's dependencies use `zlib` APIs missing from 22.12).
+
+`npm run test:integration` runs the integration tests in `test/integration/` against the real `typescript-language-server` on a fixture project (skipped when the server is not installed). `scripts/probe-lsp.mjs` speaks raw JSON-RPC to the server for debugging.
 
 The test suite uses vitest. Test descriptions follow `#given .. #when .. #then` style; bodies use plain `// given / // when / // then` comments. No `any`, no enums.
+
+## Local fork notes
+
+This copy lives in `<agent-dir>/extensions/pi-lsp-client` (branch `local`) and tracks upstream (`origin/main`) so it can be merged with `git merge origin/main`. Differences from upstream:
+
+- **`lsp_symbol` and `lsp_callers`** — name-based symbol resolution and call hierarchy (see above). Implementation in `src/lsp/symbol-search.ts`, `src/lsp/tools/symbol.ts`, `src/lsp/tools/call-hierarchy.ts`.
+- **Tool exposure.** Position-based tools are registered with `exposure: "codemode"` and the namespace `lsp`, so they do not spend prompt budget; scripts find them with `searchTools("lsp")`. The name-based tools stay declared.
+- **`openFile(path, settle = false)`** skips the 1 s post-open wait for requests that do not depend on pushed diagnostics (definition, prepareRename, call hierarchy).
+- **`sendRequest(method, params, timeoutMs?)`** accepts a per-request timeout override; call-hierarchy requests use `CALL_HIERARCHY_TIMEOUT_MS`.
+- **`Type` is imported from `typebox`** (pi ≥ 1.7 maps the host copy), peer dependency declared accordingly.
+- **Windows-friendly tests.** Line endings are forced to LF (`.gitattributes`), formatter tests build platform-agnostic file URIs, and the suite must run on Node ≥ 22.19 (use pi's bundled node if the system Node is older).
 
 ## License
 

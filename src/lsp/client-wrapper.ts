@@ -93,6 +93,8 @@ const READ_ONLY_RETRY_TOOLS = new Set([
 	"documentSymbols",
 	"workspaceSymbols",
 	"prepareRename",
+	"symbol",
+	"callHierarchy",
 ]);
 
 export async function withLspClient<T>(

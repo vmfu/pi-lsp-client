@@ -3,8 +3,12 @@ import { extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { LspClientConnection } from "./connection.js";
+import { CALL_HIERARCHY_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "./constants.js";
 import { getLanguageId } from "./language-mappings.js";
 import type {
+	CallHierarchyIncomingCall,
+	CallHierarchyItem,
+	CallHierarchyOutgoingCall,
 	Diagnostic,
 	DocumentSymbol,
 	Location,
@@ -29,7 +33,11 @@ export class LspClient extends LspClientConnection {
 		return this.diagnosticPullErrors;
 	}
 
-	async openFile(filePath: string): Promise<void> {
+	/**
+	 * Opens or refreshes a document. Pass settle=false when the next request does not
+	 * depend on pushed diagnostics (definition, prepareRename), to skip the post-open wait.
+	 */
+	async openFile(filePath: string, settle = true): Promise<void> {
 		const absPath = resolve(filePath);
 		const uri = pathToFileURL(absPath).href;
 		const text = readFileSync(absPath, "utf-8");
@@ -51,7 +59,9 @@ export class LspClient extends LspClientConnection {
 			this.openedFiles.add(absPath);
 			this.documentVersions.set(uri, version);
 			this.lastSyncedText.set(uri, text);
-			await new Promise((r) => setTimeout(r, POST_OPEN_DELAY_MS));
+			if (settle) {
+				await new Promise((r) => setTimeout(r, POST_OPEN_DELAY_MS));
+			}
 			return;
 		}
 
@@ -166,5 +176,46 @@ export class LspClient extends LspClientConnection {
 			position: { line: line - 1, character },
 			newName,
 		});
+	}
+
+	/**
+	 * tsserver's first call-hierarchy request in a session can take 20-30s while it
+	 * loads every project; later requests answer in milliseconds. These requests
+	 * therefore use CALL_HIERARCHY_TIMEOUT_MS unless the server configured something longer.
+	 */
+	private callHierarchyTimeoutMs(): number {
+		return Math.max(this.server.requestTimeoutMs ?? REQUEST_TIMEOUT_MS, CALL_HIERARCHY_TIMEOUT_MS);
+	}
+
+	async prepareCallHierarchy(filePath: string, line: number, character: number): Promise<CallHierarchyItem[]> {
+		const absPath = resolve(filePath);
+		await this.openFile(absPath, false);
+		const result = await this.sendRequest<CallHierarchyItem[] | null>(
+			"textDocument/prepareCallHierarchy",
+			{
+				textDocument: { uri: pathToFileURL(absPath).href },
+				position: { line: line - 1, character },
+			},
+			this.callHierarchyTimeoutMs(),
+		);
+		return Array.isArray(result) ? result : [];
+	}
+
+	async incomingCalls(item: CallHierarchyItem): Promise<CallHierarchyIncomingCall[]> {
+		const result = await this.sendRequest<CallHierarchyIncomingCall[] | null>(
+			"callHierarchy/incomingCalls",
+			{ item },
+			this.callHierarchyTimeoutMs(),
+		);
+		return Array.isArray(result) ? result : [];
+	}
+
+	async outgoingCalls(item: CallHierarchyItem): Promise<CallHierarchyOutgoingCall[]> {
+		const result = await this.sendRequest<CallHierarchyOutgoingCall[] | null>(
+			"callHierarchy/outgoingCalls",
+			{ item },
+			this.callHierarchyTimeoutMs(),
+		);
+		return Array.isArray(result) ? result : [];
 	}
 }

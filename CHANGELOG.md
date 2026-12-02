@@ -7,9 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `lsp_symbol`: resolve a symbol by name (definition + all references). ripgrep word-boundary candidates are validated with `textDocument/prepareRename` (comments and string literals are dropped), grouped by definition, and references are fetched once per distinct symbol. Optional `filePath` hint, `language` override, project-manifest server inference.
+- `lsp_callers`: call hierarchy (`incoming`/`outgoing`/`both`) by name, with progress updates. Call-hierarchy requests use a 90 s timeout because tsserver's first one in a session loads every project.
+- `LspClient.openFile(path, settle = false)` to skip the post-open wait for requests that do not need pushed diagnostics; `sendRequest(method, params, timeoutMs?)` per-request timeout override.
+- Integration tests (`npm run test:integration`) against the real typescript-language-server, and a raw JSON-RPC probe script.
+- Tools are grouped under the `lsp` namespace; position-based tools register with `exposure: "codemode"`.
+
 ### Changed
 
 - CI and the development docs use Bun 1.4.4 (was 1.4.2).
+- `Type` is imported from `typebox` (pi ≥ 1.7 maps the host copy); `typebox` declared as a peer dependency.
+- Formatter tests build platform-agnostic file URIs so the suite passes on Windows; `.gitattributes` forces LF.
+- README documents the name-based tools and the fork's exposure model.
 
 ## [0.2.0] - 2026-09-24
 

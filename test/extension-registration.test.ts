@@ -1,10 +1,11 @@
-import { Type } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import { describe, expect, it } from "vitest";
-
+import { lsp_callers } from "../src/lsp/tools/call-hierarchy.js";
 import { lsp_diagnostics } from "../src/lsp/tools/diagnostics.js";
 import { lsp_find_references } from "../src/lsp/tools/find-references.js";
 import { lsp_goto_definition } from "../src/lsp/tools/goto-definition.js";
 import { lsp_prepare_rename, lsp_rename } from "../src/lsp/tools/rename.js";
+import { lsp_symbol } from "../src/lsp/tools/symbol.js";
 import { lsp_symbols } from "../src/lsp/tools/symbols.js";
 
 describe("lsp_diagnostics tool definition", () => {
@@ -68,5 +69,24 @@ describe("lsp_rename tool definition", () => {
 		expect(lsp_rename.name).toBe("lsp_rename");
 		expect(lsp_rename.executionMode).toBe("sequential");
 		expect(lsp_rename.parameters.required).toEqual(["filePath", "line", "character", "newName"]);
+	});
+});
+
+describe("lsp_symbol tool definition", () => {
+	it("#given symbol tool #when inspecting metadata #then is name-based and requires only the name", () => {
+		// given / when / then
+		expect(lsp_symbol.name).toBe("lsp_symbol");
+		expect(lsp_symbol.parameters.required).toEqual(["name"]);
+		expect(lsp_symbol.parameters.properties).toHaveProperty("filePath");
+		expect(lsp_symbol.parameters.properties).toHaveProperty("language");
+	});
+});
+
+describe("lsp_callers tool definition", () => {
+	it("#given callers tool #when inspecting metadata #then is name-based with a direction parameter", () => {
+		// given / when / then
+		expect(lsp_callers.name).toBe("lsp_callers");
+		expect(lsp_callers.parameters.required).toEqual(["name"]);
+		expect(lsp_callers.parameters.properties).toHaveProperty("direction");
 	});
 });

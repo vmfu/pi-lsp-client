@@ -130,3 +130,23 @@ export interface PrepareRenameDefaultBehavior {
 }
 
 export type SeverityFilter = "error" | "warning" | "information" | "hint" | "all";
+
+export interface CallHierarchyItem {
+	name: string;
+	kind: number;
+	tags?: number[];
+	detail?: string;
+	uri: string;
+	range: Range;
+	selectionRange: Range;
+}
+
+export interface CallHierarchyIncomingCall {
+	from: CallHierarchyItem;
+	fromRanges: Range[];
+}
+
+export interface CallHierarchyOutgoingCall {
+	to: CallHierarchyItem;
+	fromRanges: Range[];
+}

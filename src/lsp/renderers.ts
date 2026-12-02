@@ -1,12 +1,14 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Text, truncateToWidth } from "@earendil-works/pi-tui";
 
-import { uriToPath } from "./formatters.js";
+import { formatPos, uriToPath } from "./formatters.js";
 import { SYMBOL_KIND_MAP } from "./language-mappings.js";
+import type { LspCallersDetails } from "./tools/call-hierarchy.js";
 import type { LspDiagnosticsDetails } from "./tools/diagnostics.js";
 import type { LspFindReferencesDetails } from "./tools/find-references.js";
 import type { LspGotoDefinitionDetails } from "./tools/goto-definition.js";
 import type { LspPrepareRenameDetails, LspRenameDetails } from "./tools/rename.js";
+import type { LspSymbolDetails } from "./tools/symbol.js";
 import type { LspSymbolsDetails } from "./tools/symbols.js";
 import type { Diagnostic, DocumentSymbol, Location, LocationLink, SymbolInfo } from "./types.js";
 import { shorten } from "./utils.js";
@@ -39,6 +41,15 @@ interface SymbolsArgs {
 
 interface RenameArgs extends PositionArgs {
 	newName: string;
+}
+
+interface SymbolArgs {
+	name: string;
+	filePath?: string;
+}
+
+interface CallersArgs extends SymbolArgs {
+	direction?: "incoming" | "outgoing" | "both";
 }
 
 interface DiagnosticsArgs {
@@ -432,6 +443,99 @@ export function renderRenameResult(
 	}
 	if (apply.filesModified.length > EXPANDED_HEAD) {
 		lines.push(theme.fg("dim", `… ${apply.filesModified.length - EXPANDED_HEAD} more`));
+	}
+	return new Text(lines.join("\n"), 0, 0);
+}
+
+export function renderSymbolCall(args: SymbolArgs, theme: Theme): Text {
+	const head = theme.fg("toolTitle", theme.bold("lsp_symbol "));
+	const name = theme.fg("accent", `"${shorten(args.name, 40)}"`);
+	const file = args.filePath ? theme.fg("muted", ` ${shorten(args.filePath, PATH_BUDGET)}`) : "";
+	return new Text(head + name + file, 0, 0);
+}
+
+export function renderSymbolResult(
+	result: ResultLike<LspSymbolDetails>,
+	options: RenderResultOptions,
+	theme: Theme,
+): Text {
+	const details = result.details;
+	if (details?.error) {
+		return new Text(theme.fg("warning", details.error.split("\n")[0] ?? "error"), 0, 0);
+	}
+	const symbols = details?.symbols ?? [];
+	if (symbols.length === 0) {
+		return new Text(theme.fg("dim", result.content[0]?.text ?? "No symbol resolved"), 0, 0);
+	}
+	const first = symbols[0];
+	const refs = first?.references?.length;
+	const summary =
+		theme.fg("success", `${symbols.length} symbol${symbols.length === 1 ? "" : "s"}`) +
+		theme.fg("muted", ` • ${details?.validatedCount ?? 0} positions`) +
+		(refs !== undefined ? theme.fg("muted", ` • ${refs} refs`) : "");
+	if (!options.expanded) {
+		return new Text(summary, 0, 0);
+	}
+	const lines: string[] = [summary];
+	for (const symbol of symbols) {
+		const definition = symbol.definitions[0];
+		const where = definition ? locText(definition) : "unresolved";
+		const count = symbol.references ? theme.fg("muted", `  ${symbol.references.length} refs`) : "";
+		lines.push(theme.fg("accent", `  ${where}`) + count);
+	}
+	return new Text(lines.join("\n"), 0, 0);
+}
+
+export function renderCallersCall(args: CallersArgs, theme: Theme): Text {
+	const head = theme.fg("toolTitle", theme.bold("lsp_callers "));
+	const name = theme.fg("accent", `"${shorten(args.name, 40)}"`);
+	const dir = theme.fg("muted", ` [${args.direction ?? "incoming"}]`);
+	const file = args.filePath ? theme.fg("muted", ` ${shorten(args.filePath, PATH_BUDGET)}`) : "";
+	return new Text(head + name + dir + file, 0, 0);
+}
+
+export function renderCallersResult(
+	result: ResultLike<LspCallersDetails>,
+	options: RenderResultOptions,
+	theme: Theme,
+): Text {
+	const details = result.details;
+	if (details?.error && details.errorKind !== "not_callable") {
+		return new Text(theme.fg("warning", details.error.split("\n")[0] ?? "error"), 0, 0);
+	}
+	if (!details?.item) {
+		return new Text(theme.fg("dim", result.content[0]?.text ?? "No call hierarchy"), 0, 0);
+	}
+	const arrows =
+		details.direction !== "outgoing" ? theme.fg("accent", ` ←${details.incoming.length}`) : theme.fg("muted", "");
+	const outArrows =
+		details.direction !== "incoming" ? theme.fg("accent", ` →${details.outgoing.length}`) : theme.fg("muted", "");
+	const summary = theme.fg("success", details.item.name) + arrows + outArrows;
+	if (!options.expanded) {
+		return new Text(summary, 0, 0);
+	}
+	const lines: string[] = [summary];
+	if (details.direction !== "outgoing") {
+		for (const call of details.incoming.slice(0, EXPANDED_HEAD)) {
+			lines.push(
+				theme.fg("accent", `  ← ${call.from.name}`) +
+					theme.fg(
+						"muted",
+						`  ${formatPos(details.root, uriToPath(call.from.uri), call.from.selectionRange.start.line + 1, call.from.selectionRange.start.character)}`,
+					),
+			);
+		}
+	}
+	if (details.direction !== "incoming") {
+		for (const call of details.outgoing.slice(0, EXPANDED_HEAD)) {
+			lines.push(
+				theme.fg("accent", `  → ${call.to.name}`) +
+					theme.fg(
+						"muted",
+						`  ${formatPos(details.root, uriToPath(call.to.uri), call.to.selectionRange.start.line + 1, call.to.selectionRange.start.character)}`,
+					),
+			);
+		}
 	}
 	return new Text(lines.join("\n"), 0, 0);
 }

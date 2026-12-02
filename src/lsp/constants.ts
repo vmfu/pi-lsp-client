@@ -8,6 +8,8 @@ export const DEFAULT_MAX_DIRECTORY_FILES = 50;
 // some servers (e.g. kotlin-language-server on a multi-module Gradle project)
 // take far longer than others to answer `initialize`.
 export const REQUEST_TIMEOUT_MS = 15_000;
+/** Call-hierarchy requests: tsserver's first one in a session loads every project (20-30s observed). */
+export const CALL_HIERARCHY_TIMEOUT_MS = 90_000;
 export const INIT_TIMEOUT_MS = 60_000;
 export const IDLE_TIMEOUT_MS = 5 * 60_000;
 export const REAPER_INTERVAL_MS = 60_000;
