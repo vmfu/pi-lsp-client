@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `lsp_callers`: with `filePath` given, follow-up positions in that file come first — a property function with a common name (`execute`) resolves to its own implementation instead of the interface declaration in a library `.d.ts`. Test: `test/positions-to-try.test.ts`.
+
 All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),

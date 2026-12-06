@@ -187,7 +187,7 @@ export const lsp_callers = defineTool({
 						),
 					);
 					let items: CallHierarchyItem[] = [];
-					for (const position of positionsToTry(symbol)) {
+					for (const position of positionsToTry(symbol, 3, params.filePath)) {
 						items = await client.prepareCallHierarchy(position.filePath, position.line, position.character);
 						if (items.length > 0) break;
 					}

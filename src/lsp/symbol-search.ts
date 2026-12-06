@@ -659,17 +659,29 @@ export function definitionPosition(location: Location): Position {
 	};
 }
 
-/** Positions worth trying for a follow-up request: definition first, then validated occurrences. */
-export function positionsToTry(symbol: ResolvedSymbol, limit = 3): Position[] {
+/** Positions worth trying for a follow-up request: definition first, then validated occurrences. With the caller's file given, positions in that file come first: a property function with a common name (`execute`) then resolves to its own implementation instead of the interface declaration in a library `.d.ts`. */
+export function positionsToTry(symbol: ResolvedSymbol, limit = 3, preferFilePath?: string): Position[] {
 	const fromDefinitions = symbol.definitions.map(definitionPosition);
 	const fromPositions: Position[] = symbol.positions.map((position) => ({
 		filePath: position.filePath,
 		line: position.line,
 		character: position.character,
 	}));
+	const normalize = (p: string): string => resolve(p).split("\\").join("/").toLowerCase();
+	const preferred = preferFilePath === undefined ? undefined : normalize(preferFilePath);
+	const inPreferred = (position: Position): boolean => preferred !== undefined && normalize(position.filePath) === preferred;
+	const order =
+		preferred === undefined
+			? [...fromDefinitions, ...fromPositions]
+			: [
+					...fromDefinitions.filter(inPreferred),
+					...fromPositions.filter(inPreferred),
+					...fromDefinitions.filter((p) => !inPreferred(p)),
+					...fromPositions.filter((p) => !inPreferred(p)),
+				];
 	const seen = new Set<string>();
 	const out: Position[] = [];
-	for (const position of [...fromDefinitions, ...fromPositions]) {
+	for (const position of order) {
 		const key = `${position.filePath}:${position.line}:${position.character}`;
 		if (seen.has(key)) continue;
 		seen.add(key);
