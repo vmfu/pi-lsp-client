@@ -30,7 +30,7 @@ const Params = Type.Object({
 	language: Type.Optional(
 		Type.String({
 			description:
-				"Server id when filePath is omitted, e.g",
+				"Server id when filePath is omitted, e.g. 'typescript'. Default: inferred from the project manifest.",
 		}),
 	),
 	root: Type.Optional(

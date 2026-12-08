@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 - 2026-12-08
+
+- `lsp_symbol` is declared to the model again (quality over economy, by the operator's decision): after 0.3.1 moved it under codemode, the tool-choice call mode showed the model substituting `lsp_callers` for it 8-9 of 10 - a partial answer (callers, not the definition) - and neither a rules line nor a pointer in the `lsp_callers` description changed that; before the move the model chose `lsp_symbol` 10 of 10. Cost: about 340 tokens as sent.
+- Descriptions the first-sentence cut of 0.3.1 broke on the dot of `e.g.` restored in full (`Symbol name, e.g`, `Server id when filePath is omitted, e.g` here and in `lsp_callers`).
+
 ## 0.3.1 - 2026-12-08
 
 - Prompt diet: the position-based tools (`lsp_symbol`, `lsp_symbols`, `lsp_find_references`, `lsp_goto_definition`, `lsp_rename`, `lsp_prepare_rename`, `lsp_diagnostics`) are `exposure: "codemode"` under the namespace `lsp` — callable from codemode scripts and listed by codemode, no longer declared to the model (AGENTS.md already called them codemode-only; the model was carrying 3 934 chars of their schemas). `lsp_callers` stays direct. Parameter description strings to their first sentence.

@@ -20,7 +20,7 @@ const DEFAULT_MAX_SYMBOLS = 5;
 const Params = Type.Object({
 	name: Type.String({
 		description:
-			"Symbol name, e.g",
+			"Symbol name, e.g. 'handleRequest'. Dotted names like 'client.query' prefer occurrences written that way.",
 	}),
 	filePath: Type.Optional(
 		Type.String({
@@ -31,7 +31,7 @@ const Params = Type.Object({
 	language: Type.Optional(
 		Type.String({
 			description:
-				"Server id when filePath is omitted, e.g",
+				"Server id when filePath is omitted, e.g. 'typescript', 'pyright'. Default: inferred from the project manifest.",
 		}),
 	),
 	root: Type.Optional(
@@ -78,8 +78,6 @@ export interface LspSymbolDetails {
 export const lsp_symbol = defineTool({
 	name: "lsp_symbol",
 	label: "LSP Symbol",
-	exposure: "codemode",
-	namespace: { name: "lsp", description: "Language-server precision tools for codemode scripts: a symbol by name, outlines, references, definition, rename, diagnostics" },
 	description:
 		"Resolve a symbol by NAME (no line/column needed): where it is defined and every reference, " +
 		"validated by the language server. Prefer this over grep when you need all usages of a function, class or variable.",
