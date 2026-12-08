@@ -35,6 +35,8 @@ export interface LspSymbolsDetails {
 export const lsp_symbols = defineTool({
 	name: "lsp_symbols",
 	label: "LSP Symbols",
+	exposure: "codemode",
+	namespace: { name: "lsp", description: "Language-server precision tools for codemode scripts: a symbol by name, outlines, references, definition, rename, diagnostics" },
 	description:
 		"Get symbols from a file (document) or search across the workspace. " +
 		"Use scope='document' for a file outline, scope='workspace' for project-wide symbol search.",

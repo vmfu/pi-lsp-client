@@ -28,6 +28,8 @@ export interface LspFindReferencesDetails {
 export const lsp_find_references = defineTool({
 	name: "lsp_find_references",
 	label: "LSP Find References",
+	exposure: "codemode",
+	namespace: { name: "lsp", description: "Language-server precision tools for codemode scripts: a symbol by name, outlines, references, definition, rename, diagnostics" },
 	description: "Find ALL usages/references of a symbol across the entire workspace.",
 	parameters: Params,
 	async execute(_toolCallId, params, signal, _onUpdate, _ctx) {

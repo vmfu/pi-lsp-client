@@ -30,13 +30,13 @@ const Params = Type.Object({
 	language: Type.Optional(
 		Type.String({
 			description:
-				"Server id when filePath is omitted, e.g. 'typescript'. Default: inferred from the project manifest.",
+				"Server id when filePath is omitted, e.g",
 		}),
 	),
 	root: Type.Optional(
 		Type.String({
 			description:
-				"Project directory to search under. Default: the current working directory. Pass it to inspect another project.",
+				"Project directory to search under",
 		}),
 	),
 	direction: Type.Optional(

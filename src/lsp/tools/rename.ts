@@ -43,6 +43,8 @@ export interface LspRenameDetails {
 export const lsp_prepare_rename = defineTool({
 	name: "lsp_prepare_rename",
 	label: "LSP Prepare Rename",
+	exposure: "codemode",
+	namespace: { name: "lsp", description: "Language-server precision tools for codemode scripts: a symbol by name, outlines, references, definition, rename, diagnostics" },
 	description: "Check if rename is valid at a given position. Use BEFORE lsp_rename.",
 	parameters: PrepareParams,
 	async execute(_toolCallId, params, signal, _onUpdate, _ctx) {
@@ -87,6 +89,8 @@ export const lsp_prepare_rename = defineTool({
 export const lsp_rename = defineTool({
 	name: "lsp_rename",
 	label: "LSP Rename",
+	exposure: "codemode",
+	namespace: { name: "lsp", description: "Language-server precision tools for codemode scripts: a symbol by name, outlines, references, definition, rename, diagnostics" },
 	description: "Rename symbol across the entire workspace. APPLIES changes to all files.",
 	parameters: RenameParams,
 	executionMode: "sequential",

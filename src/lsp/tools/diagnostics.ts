@@ -40,6 +40,8 @@ function asArray(result: { items?: Diagnostic[] } | Diagnostic[] | null | undefi
 export const lsp_diagnostics = defineTool({
 	name: "lsp_diagnostics",
 	label: "LSP Diagnostics",
+	exposure: "codemode",
+	namespace: { name: "lsp", description: "Language-server precision tools for codemode scripts: a symbol by name, outlines, references, definition, rename, diagnostics" },
 	description:
 		"Get errors, warnings, and hints from the language server BEFORE running build. " +
 		"Works for both single files and directories - file extension is auto-detected for directories.",

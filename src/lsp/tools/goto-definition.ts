@@ -24,6 +24,8 @@ export interface LspGotoDefinitionDetails {
 export const lsp_goto_definition = defineTool({
 	name: "lsp_goto_definition",
 	label: "LSP Goto Definition",
+	exposure: "codemode",
+	namespace: { name: "lsp", description: "Language-server precision tools for codemode scripts: a symbol by name, outlines, references, definition, rename, diagnostics" },
 	description: "Jump to symbol definition. Find WHERE something is defined.",
 	parameters: Params,
 	async execute(_toolCallId, params, signal, _onUpdate, _ctx) {

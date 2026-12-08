@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 - 2026-12-08
+
+- Prompt diet: the position-based tools (`lsp_symbol`, `lsp_symbols`, `lsp_find_references`, `lsp_goto_definition`, `lsp_rename`, `lsp_prepare_rename`, `lsp_diagnostics`) are `exposure: "codemode"` under the namespace `lsp` — callable from codemode scripts and listed by codemode, no longer declared to the model (AGENTS.md already called them codemode-only; the model was carrying 3 934 chars of their schemas). `lsp_callers` stays direct. Parameter description strings to their first sentence.
+
 ## Unreleased
 
 - `lsp_callers`: with `filePath` given, follow-up positions in that file come first — a property function with a common name (`execute`) resolves to its own implementation instead of the interface declaration in a library `.d.ts`. Test: `test/positions-to-try.test.ts`.
